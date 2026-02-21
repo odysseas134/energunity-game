@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EnergUnity – Ένωσε τη Δύναμη</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&family=JetBrains+Mono:wght@700&display=swap');
+
+  :root {
+    --bg: #06080f;
+    --red: #ef4444;
+    --red-glow: #dc262680;
+    --green: #22c55e;
+    --green-glow: #22c55e50;
+    --green-bright: #4ade80;
+    --gray: #374151;
+    --gray-light: #9ca3af;
+    --white: #f1f5f9;
+    --gold: #fbbf24;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    font-family: 'Outfit', sans-serif;
+    color: var(--white);
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  #game {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  canvas#bg-canvas {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    opacity: .3;
+  }
+
+  #lines-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 2;
+    pointer-events: none;
+  }
+  #lines-svg line { stroke-linecap: round; }
+
+  /* ---- NARRATIVE ---- */
+  #narrative {
+    position: absolute;
+    bottom: 90px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 30;
+    max-width: min(680px, 88vw);
+    text-align: center;
+    pointer-events: none;
+  }
+
+  #narrative-text {
+    font-size: clamp(17px, 2.5vw, 24px);
+    font-weight: 800;
+    line-height: 1.7;
+    padding: 22px 36px;
+    border-radius: 18px;
+    background: rgba(6,8,15,.9);
+    backdrop-filter: blur(14px);
+    border: 2px solid rgba(255,255,255,.1);
+    opacity: 0;
+    transform: translateY(12px);
+    transition: opacity .5s ease, transform .5s ease;
+    color: var(--white);
+  }
+
+  #narrative-text.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .hl-red { color: var(--red); font-weight: 900; }
+  .hl-green { color: var(--green-bright); font-weight: 900; }
+  .hl-gold { color: var(--gold); font-weight: 900; }
+
+  /* ---- PROGRESS BAR (bottom) ---- */
+  #progress-bar-wrap {
+    position: absolute;
+    bottom: 22px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(520px, 65vw);
+    z-index: 10;
+    text-align: center;
+    opacity: 0;
+    transition: opacity .5s;
+  }
+
+  #progress-bar-wrap.show { opacity: 1; }
+
+  #progress-label {
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--green);
+    margin-bottom: 6px;
+    text-shadow: 0 0 10px var(--green-glow);
+  }
+
+  #progress-bar-track {
+    width: 100%;
+    height: 16px;
+    background: rgba(55,65,81,.6);
+    border-radius: 99px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,.08);
+    box-shadow: inset 0 0 10px rgba(0,0,0,.3);
+  }
+
+  #progress-bar-fill {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, #22c55e, #4ade80, #86efac);
+    border-radius: 99px;
+    transition: width .06s linear;
+    box-shadow: 0 0 20px #22c55e80, 0 0 40px rgba(34,197,94,.2);
+    position: relative;
+  }
+
+  #progress-bar-fill::after {
+    content: '';
+    position: absolute;
+    right: 0; top: 0;
+    width: 40px; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.5));
+    border-radius: 99px;
+  }
+
+  #progress-pct {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 20px;
+    font-weight: 700;
+    margin-top: 5px;
+    color: var(--green-bright);
+    text-shadow: 0 0 10px var(--green-glow);
+  }
+
+  /* Device money label */
+  .device-money {
+    position: absolute;
+    z-index: 21;
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 900;
+    color: var(--gold);
+    text-shadow: 0 0 14px rgba(251,191,36,.5), 0 0 30px rgba(251,191,36,.2);
+    pointer-events: none;
+    white-space: nowrap;
+    transition: font-size .3s, opacity .3s;
+    opacity: 0;
+  }
+
+  .device-money.show { opacity: 1; }
+
+  /* ---- ENTITIES ---- */
+  .entity {
+    position: absolute;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    transition: filter .5s, opacity .5s;
+  }
+
+  .entity-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 22px;
+    transition: all .4s;
+  }
+
+  .entity-icon .emoji { line-height: 1; transition: all .4s; }
+
+  .entity-label {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+    color: var(--gray-light);
+    transition: color .4s, text-shadow .4s;
+    white-space: nowrap;
+  }
+
+  /* Cloud */
+  #cloud {
+    left: 8%; top: 50%;
+    transform: translateY(-50%);
+    cursor: pointer;
+    z-index: 7;
+  }
+
+  #cloud .entity-icon {
+    width: 140px; height: 140px;
+    background: rgba(239,68,68,.12);
+    border: 3px solid rgba(239,68,68,.5);
+    box-shadow: 0 0 50px var(--red-glow), inset 0 0 30px rgba(239,68,68,.06);
+    animation: cloud-glow 2s ease-in-out infinite;
+  }
+
+  @keyframes cloud-glow {
+    0%,100% { box-shadow: 0 0 40px var(--red-glow); }
+    50% { box-shadow: 0 0 60px var(--red-glow), 0 0 100px rgba(239,68,68,.2); }
+  }
+
+  #cloud .entity-icon .emoji { font-size: 64px; }
+  #cloud .entity-label { font-size: 18px; color: var(--red); text-shadow: 0 0 10px var(--red-glow); }
+
+  #cloud:hover .entity-icon {
+    transform: scale(1.08);
+    box-shadow: 0 0 60px var(--red-glow);
+  }
+
+  #cloud.disconnected {
+    opacity: .15;
+    cursor: default;
+    pointer-events: none !important;
+  }
+
+  #cloud.disconnected .entity-icon {
+    border-color: var(--gray);
+    background: rgba(55,65,81,.1);
+    box-shadow: none;
+    animation: none;
+  }
+
+  #cloud.shake { animation: shake-hard .5s ease-out; }
+
+  @keyframes shake-hard {
+    0%,100% { transform: translateY(-50%) translateX(0); }
+    15% { transform: translateY(-50%) translateX(-15px) rotate(-3deg); }
+    30% { transform: translateY(-50%) translateX(12px) rotate(2deg); }
+    45% { transform: translateY(-50%) translateX(-10px) rotate(-2deg); }
+    60% { transform: translateY(-50%) translateX(8px) rotate(1deg); }
+  }
+
+  /* Research */
+  #research {
+    left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+  }
+
+  #research .entity-icon {
+    width: 150px; height: 150px;
+    background: rgba(107,114,128,.08);
+    border: 3px solid var(--gray);
+  }
+
+  #research .entity-icon .emoji { font-size: 68px; }
+  #research .entity-label { font-size: 17px; }
+
+  #research.struggling .entity-icon { animation: struggle-pulse 2s ease-in-out infinite; }
+  #research.struggling .entity-label { color: var(--red); }
+
+  @keyframes struggle-pulse {
+    0%,100% { opacity: .4; border-color: #4b5563; }
+    50% { opacity: .65; border-color: #6b7280; }
+  }
+
+  #research.powered .entity-icon {
+    border-color: var(--green-bright);
+    background: rgba(34,197,94,.08);
+    box-shadow: 0 0 50px var(--green-glow), 0 0 100px rgba(34,197,94,.1);
+    animation: research-glow 1.5s ease-in-out infinite;
+    opacity: 1;
+  }
+
+  #research.powered .entity-label { color: var(--green-bright); text-shadow: 0 0 10px var(--green-glow); }
+
+  @keyframes research-glow {
+    0%,100% { box-shadow: 0 0 40px var(--green-glow); }
+    50% { box-shadow: 0 0 70px var(--green-glow), 0 0 120px rgba(34,197,94,.15); }
+  }
+
+  /* Hub */
+  #hub {
+    left: 68%; top: 50%;
+    transform: translateY(-50%);
+    opacity: 0;
+    pointer-events: none;
+    cursor: pointer;
+    z-index: 8;
+  }
+
+  #hub.visible {
+    opacity: 1;
+    pointer-events: auto;
+    animation: hub-appear .8s cubic-bezier(.34,1.56,.64,1);
+  }
+
+  #hub .entity-icon {
+    width: 130px; height: 130px;
+    background: rgba(34,197,94,.08);
+    border: 3px solid rgba(34,197,94,.4);
+  }
+
+  #hub .entity-icon .emoji { font-size: 58px; }
+  #hub .entity-label { font-size: 17px; color: var(--green); text-shadow: 0 0 8px var(--green-glow); }
+
+  #hub:hover .entity-icon {
+    transform: scale(1.1);
+    box-shadow: 0 0 50px var(--green-glow);
+  }
+
+  #hub.online .entity-icon {
+    border-color: var(--green-bright);
+    box-shadow: 0 0 40px var(--green-glow);
+    animation: glow-pulse 1.5s ease-in-out infinite;
+  }
+
+  #hub.online .entity-label { color: var(--green-bright); text-shadow: 0 0 10px var(--green-glow); }
+
+  @keyframes glow-pulse {
+    0%,100% { box-shadow: 0 0 25px var(--green-glow); }
+    50% { box-shadow: 0 0 50px var(--green-glow), 0 0 80px rgba(34,197,94,.2); }
+  }
+
+  @keyframes hub-appear {
+    from { transform: translateY(-50%) scale(.3); opacity: 0; }
+    to { transform: translateY(-50%) scale(1); opacity: 1; }
+  }
+
+  /* Devices */
+  .device { cursor: pointer; z-index: 6; }
+
+  .device .entity-icon {
+    width: 84px; height: 84px;
+    background: rgba(55,65,81,.15);
+    border: 2.5px solid rgba(75,85,99,.6);
+    border-radius: 18px;
+  }
+
+  .device .entity-icon .emoji {
+    font-size: 40px;
+    filter: grayscale(.8) brightness(.5);
+  }
+
+  .device:hover .entity-icon {
+    transform: scale(1.12);
+    border-color: rgba(156,163,175,.6);
+  }
+
+  .device.active { pointer-events: none; }
+
+  .device.active .entity-icon {
+    border-color: var(--green);
+    background: rgba(34,197,94,.08);
+    box-shadow: 0 0 25px var(--green-glow);
+    animation: device-breathe 2s ease-in-out infinite;
+  }
+
+  .device.active .entity-icon .emoji { filter: grayscale(0) brightness(1.1); }
+  .device.active .entity-label { color: var(--green); }
+
+  @keyframes device-breathe {
+    0%,100% { box-shadow: 0 0 15px var(--green-glow); }
+    50% { box-shadow: 0 0 30px var(--green-glow); }
+  }
+
+  .device.core .entity-icon {
+    border-color: var(--gold) !important;
+    box-shadow: 0 0 35px rgba(251,191,36,.4) !important;
+    width: 92px; height: 92px;
+    animation: core-pulse 1.2s ease-in-out infinite !important;
+  }
+
+  .device.core .entity-icon .emoji { font-size: 44px; }
+  .device.core .entity-label { color: var(--gold) !important; }
+
+  @keyframes core-pulse {
+    0%,100% { box-shadow: 0 0 20px rgba(251,191,36,.3); transform: scale(1); }
+    50% { box-shadow: 0 0 40px rgba(251,191,36,.5); transform: scale(1.05); }
+  }
+
+  /* Floaters */
+  .floater {
+    position: absolute; z-index: 20;
+    pointer-events: none; font-weight: 800;
+    animation: float-up 1.4s ease-out forwards;
+    white-space: nowrap;
+  }
+
+  .floater.cost {
+    color: var(--red);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 32px;
+    text-shadow: 0 0 20px var(--red-glow), 0 0 40px rgba(239,68,68,.3);
+  }
+
+  .floater.sad { font-size: 42px; }
+  .floater.happy { font-size: 42px; }
+
+  .floater.power {
+    color: var(--green-bright);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 30px;
+    font-weight: 900;
+    text-shadow: 0 0 18px var(--green-glow), 0 0 35px rgba(34,197,94,.3);
+  }
+
+  .floater.science {
+    font-size: 44px;
+    animation: float-up-spin 1.4s ease-out forwards;
+  }
+    animation: float-up-spin 1.4s ease-out forwards;
+  }
+
+  @keyframes float-up {
+    0% { opacity: 1; transform: translateY(0) scale(1); }
+    40% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-65px) scale(.7); }
+  }
+
+  @keyframes float-up-spin {
+    0% { opacity: 1; transform: translateY(0) scale(1) rotate(0); }
+    40% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-75px) scale(.6) rotate(12deg); }
+  }
+
+  /* Effects */
+  .zap { position: absolute; z-index: 25; pointer-events: none; }
+  .zap-emoji { font-size: 50px; display: block; animation: zap-anim .5s ease-out forwards; }
+
+  @keyframes zap-anim {
+    0% { opacity: 1; transform: scale(2); }
+    50% { opacity: 1; transform: scale(1.2) rotate(15deg); }
+    100% { opacity: 0; transform: scale(.3) rotate(30deg); }
+  }
+
+  .line-spark {
+    position: absolute; z-index: 4;
+    width: 4px; height: 4px;
+    border-radius: 50%;
+    pointer-events: none;
+    animation: spark-fly .7s ease-out forwards;
+  }
+
+  @keyframes spark-fly {
+    0% { opacity: 1; transform: translate(0,0) scale(1); }
+    100% { opacity: 0; transform: translate(var(--sx),var(--sy)) scale(0); }
+  }
+
+  .shockwave {
+    position: absolute; z-index: 3;
+    border-radius: 50%;
+    pointer-events: none;
+    animation: shockwave-expand .7s ease-out forwards;
+  }
+
+  @keyframes shockwave-expand {
+    0% { width: 0; height: 0; opacity: .7; }
+    100% { width: 350px; height: 350px; opacity: 0; margin-top: -175px; margin-left: -175px; }
+  }
+
+  .activate-ripple {
+    position: absolute; z-index: 3;
+    border-radius: 50%;
+    pointer-events: none;
+    animation: ripple-out .7s ease-out forwards;
+  }
+
+  @keyframes ripple-out {
+    0% { width: 10px; height: 10px; opacity: .8; }
+    100% { width: 90px; height: 90px; opacity: 0; margin-left: -45px; margin-top: -45px; }
+  }
+
+  .energy-dot {
+    position: absolute; z-index: 3;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  .hint-arrow {
+    position: absolute; z-index: 9;
+    pointer-events: none;
+    animation: hint-bounce 1s ease-in-out infinite;
+    font-size: 38px;
+  }
+
+  @keyframes hint-bounce {
+    0%,100% { transform: translateY(0); opacity: .5; }
+    50% { transform: translateY(-12px); opacity: 1; }
+  }
+
+  /* Static top title */
+  #top-title {
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 5px;
+    text-transform: uppercase;
+    color: var(--gray-light);
+    opacity: .7;
+    white-space: nowrap;
+  }
+
+  /* Device counter */
+  #device-counter {
+    position: absolute;
+    top: 52px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    font-size: 26px;
+    font-weight: 900;
+    letter-spacing: 3px;
+    color: var(--gray-light);
+    opacity: 0;
+    transition: opacity .4s, color .4s;
+  }
+
+  #device-counter.show { opacity: 1; }
+  #device-counter.ready { color: var(--green-bright); text-shadow: 0 0 20px var(--green-glow); }
+
+  /* Confetti */
+  .confetti {
+    position: absolute; z-index: 50;
+    pointer-events: none;
+    border-radius: 3px;
+    animation: confetti-fall linear forwards;
+  }
+
+  @keyframes confetti-fall {
+    0% { opacity: 1; transform: translateY(0) rotate(0) scale(1); }
+    100% { opacity: 0; transform: translateY(100vh) rotate(1080deg) scale(.5); }
+  }
+
+  /* Win overlay */
+  #win-overlay {
+    position: absolute; inset: 0; z-index: 100;
+    background: rgba(6,8,15,.93);
+    backdrop-filter: blur(12px);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 20px;
+    opacity: 0; pointer-events: none;
+    transition: opacity .8s;
+  }
+
+  #win-overlay.show { opacity: 1; pointer-events: auto; }
+
+  #win-overlay .congrats {
+    font-size: clamp(22px, 4vw, 38px);
+    font-weight: 900;
+    color: var(--gold);
+    text-shadow: 0 0 30px rgba(251,191,36,.4);
+    letter-spacing: 4px;
+    animation: congrats-glow 2s ease-in-out infinite;
+  }
+
+  @keyframes congrats-glow {
+    0%,100% { text-shadow: 0 0 20px rgba(251,191,36,.3); }
+    50% { text-shadow: 0 0 40px rgba(251,191,36,.6), 0 0 60px rgba(251,191,36,.2); }
+  }
+
+  #win-overlay h1 {
+    font-size: clamp(24px, 4.5vw, 46px);
+    font-weight: 900;
+    color: var(--green-bright);
+    text-shadow: 0 0 40px var(--green-glow);
+    letter-spacing: 3px;
+    text-align: center;
+  }
+
+  #win-overlay .subtitle {
+    font-size: clamp(14px, 2.2vw, 20px);
+    color: var(--gray-light);
+    text-align: center;
+    line-height: 1.8;
+    max-width: 550px;
+    padding: 0 20px;
+  }
+
+  #win-overlay .subtitle strong { color: var(--white); font-weight: 800; }
+
+  #win-overlay .brand {
+    font-size: clamp(24px, 4vw, 42px);
+    font-weight: 900;
+    color: var(--green-bright);
+    letter-spacing: 4px;
+    margin-top: 10px;
+    text-shadow: 0 0 20px var(--green-glow);
+  }
+
+  #play-again {
+    margin-top: 24px;
+    padding: 16px 44px;
+    border: 2px solid var(--green);
+    background: transparent;
+    color: var(--green);
+    font-family: 'Outfit', sans-serif;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    border-radius: 14px;
+    cursor: pointer;
+    transition: all .3s;
+  }
+
+  #play-again:hover {
+    background: var(--green);
+    color: var(--bg);
+    box-shadow: 0 0 30px var(--green-glow);
+    transform: scale(1.05);
+  }
+</style>
+</head>
+<body>
+
+<div id="game">
+  <canvas id="bg-canvas"></canvas>
+  <svg id="lines-svg"></svg>
+
+  <div id="device-counter"></div>
+
+  <!-- Static title -->
+  <div id="top-title">ΣΥΣΚΕΥΕΣ → ENERGUNITY → ΕΠΙΣΤΗΜΗ</div>
+
+  <div id="progress-bar-wrap">
+    <div id="progress-label">ΠΡΟΟΔΟΣ ΕΡΕΥΝΑΣ</div>
+    <div id="progress-bar-track"><div id="progress-bar-fill"></div></div>
+    <div id="progress-pct">0%</div>
+  </div>
+
+  <div id="cloud" class="entity">
+    <div class="entity-icon"><span class="emoji">☁️</span></div>
+    <div class="entity-label">CLOUD SERVER</div>
+  </div>
+
+  <div id="research" class="entity struggling">
+    <div class="entity-icon"><span class="emoji">🏛️</span></div>
+    <div class="entity-label">ΕΡΕΥΝΗΤΙΚΟ ΚΕΝΤΡΟ</div>
+  </div>
+
+  <div id="hub" class="entity">
+    <div class="entity-icon"><span class="emoji">⚡</span></div>
+    <div class="entity-label">ENERGUNITY</div>
+  </div>
+
+  <div id="narrative"><div id="narrative-text"></div></div>
+
+  <div id="win-overlay">
+    <div class="congrats">🏆 ΣΥΓΧΑΡΗΤΗΡΙΑ! 🏆</div>
+    <h1>⚡ ENERGUNITY ⚡</h1>
+    <div class="subtitle">
+      <strong>Πολλές μικρές συσκευές → Ένας δυνατός υπολογιστής</strong><br>
+      Φθηνότερη έρευνα. Κέρδος για όλους.
+    </div>
+    <button id="play-again">ΠΑΙΞΕ ΞΑΝΑ</button>
+  </div>
+</div>
+
+<script>
+const TOTAL = 4;
+let state, devices, activeCount, coreIdx, progress;
+let costTimer, progressTimer, celebTimer;
+let bgCtx, bgP = [];
+let eDotTimers = [];
+
+const dTypes = [
+  {e:'📱',l:'Κινητό'},{e:'💻',l:'Laptop'},{e:'🖥️',l:'PC'},{e:'🎮',l:'GPU'}
+];
+const dPos = [
+  {x:20,y:15},{x:80,y:15},
+  {x:80,y:85},{x:20,y:85}
+];
+
+// Narrative
+function setNarrative(html) {
+  const el = document.getElementById('narrative-text');
+  el.classList.remove('visible');
+  setTimeout(() => { el.innerHTML = html; void el.offsetHeight; el.classList.add('visible'); }, 250);
+}
+function hideNarrative() { document.getElementById('narrative-text').classList.remove('visible'); }
+
+// BG
+function initBg() {
+  const c = document.getElementById('bg-canvas');
+  c.width = innerWidth; c.height = innerHeight;
+  bgCtx = c.getContext('2d');
+  bgP = [];
+  for (let i = 0; i < 50; i++) bgP.push({x:Math.random()*c.width,y:Math.random()*c.height,r:.5+Math.random()*1.5,vx:(Math.random()-.5)*.3,vy:(Math.random()-.5)*.3,a:.1+Math.random()*.25});
+  requestAnimationFrame(drawBg);
+}
+function drawBg() {
+  if (!bgCtx) return;
+  const W=bgCtx.canvas.width, H=bgCtx.canvas.height;
+  bgCtx.clearRect(0,0,W,H);
+  bgCtx.strokeStyle='rgba(255,255,255,.015)'; bgCtx.lineWidth=1;
+  for(let x=0;x<W;x+=50){bgCtx.beginPath();bgCtx.moveTo(x,0);bgCtx.lineTo(x,H);bgCtx.stroke();}
+  for(let y=0;y<H;y+=50){bgCtx.beginPath();bgCtx.moveTo(0,y);bgCtx.lineTo(W,y);bgCtx.stroke();}
+  const g=state>=1;
+  bgP.forEach(p=>{
+    p.x+=p.vx;p.y+=p.vy;
+    if(p.x<0)p.x=W;if(p.x>W)p.x=0;if(p.y<0)p.y=H;if(p.y>H)p.y=0;
+    bgCtx.beginPath();bgCtx.arc(p.x,p.y,p.r,0,Math.PI*2);
+    bgCtx.fillStyle=`rgba(${g?'34,197,94':'156,163,175'},${p.a})`;bgCtx.fill();
+  });
+  for(let i=0;i<bgP.length;i++)for(let j=i+1;j<bgP.length;j++){
+    const dx=bgP[i].x-bgP[j].x,dy=bgP[i].y-bgP[j].y,d=Math.sqrt(dx*dx+dy*dy);
+    if(d<120){bgCtx.beginPath();bgCtx.moveTo(bgP[i].x,bgP[i].y);bgCtx.lineTo(bgP[j].x,bgP[j].y);
+    bgCtx.strokeStyle=`rgba(${g?'34,197,94':'100,116,139'},${.03*(1-d/120)})`;bgCtx.stroke();}
+  }
+  requestAnimationFrame(drawBg);
+}
+
+// Helpers
+function gc(id){const el=document.getElementById(id);if(!el)return{x:0,y:0};const r=el.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2};}
+
+function drawLine(id,from,to,color,w=2){
+  const svg=document.getElementById('lines-svg');
+  const old=document.getElementById(`line-${id}`);if(old)old.remove();
+  const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+  line.id=`line-${id}`;
+  line.setAttribute('x1',from.x);line.setAttribute('y1',from.y);
+  line.setAttribute('x2',to.x);line.setAttribute('y2',to.y);
+  line.setAttribute('stroke',color);line.setAttribute('stroke-width',w);line.setAttribute('opacity','0.85');
+  const len=Math.hypot(to.x-from.x,to.y-from.y);
+  line.setAttribute('stroke-dasharray',len);line.setAttribute('stroke-dashoffset',len);
+  svg.appendChild(line);
+  let off=len;const step=len/12;
+  (function a(){off-=step;if(off<=0){line.removeAttribute('stroke-dasharray');line.removeAttribute('stroke-dashoffset');return;}line.setAttribute('stroke-dashoffset',off);requestAnimationFrame(a);})();
+}
+function removeLine(id){const l=document.getElementById(`line-${id}`);if(l)l.remove();}
+
+function spawnFloater(x,y,text,cls=''){
+  const el=document.createElement('div');el.className=`floater ${cls}`;el.textContent=text;
+  el.style.left=x+'px';el.style.top=y+'px';
+  document.getElementById('game').appendChild(el);setTimeout(()=>el.remove(),1400);
+}
+function spawnSparks(x,y,color,n=8){
+  for(let i=0;i<n;i++){const s=document.createElement('div');s.className='line-spark';
+  s.style.left=x+'px';s.style.top=y+'px';s.style.background=color;s.style.boxShadow=`0 0 6px ${color}`;
+  s.style.setProperty('--sx',(Math.random()-.5)*80+'px');s.style.setProperty('--sy',(Math.random()-.5)*80+'px');
+  document.getElementById('game').appendChild(s);setTimeout(()=>s.remove(),700);}
+}
+function showShockwave(x,y,color){
+  const sw=document.createElement('div');sw.className='shockwave';
+  sw.style.left=x+'px';sw.style.top=y+'px';sw.style.border=`2px solid ${color}`;
+  document.getElementById('game').appendChild(sw);setTimeout(()=>sw.remove(),700);
+}
+function showHintArrow(tid,ox=0,oy=-60){
+  clearHints();const c=gc(tid);const a=document.createElement('div');a.className='hint-arrow';
+  a.textContent='👆';a.style.left=(c.x+ox-15)+'px';a.style.top=(c.y+oy)+'px';
+  document.getElementById('game').appendChild(a);
+}
+function clearHints(){document.querySelectorAll('.hint-arrow').forEach(e=>e.remove());}
+
+function startEnergyDots(fid,tid,color='#4ade80'){
+  const t=setInterval(()=>{
+    const from=gc(fid),to=gc(tid);
+    const dot=document.createElement('div');dot.className='energy-dot';
+    dot.style.background=color;dot.style.boxShadow=`0 0 12px ${color}90`;
+    document.getElementById('game').appendChild(dot);
+    let p=0;(function m(){p+=.035;if(p>=1){dot.remove();return;}
+    dot.style.left=(from.x+(to.x-from.x)*p-3)+'px';dot.style.top=(from.y+(to.y-from.y)*p-3)+'px';
+    requestAnimationFrame(m);})();
+  },300);eDotTimers.push(t);
+}
+
+function updateCounter(){
+  const el=document.getElementById('device-counter');
+  el.textContent=`ΣΥΣΚΕΥΕΣ: ${activeCount} / ${TOTAL}`;
+  el.classList.add('show');
+  if(activeCount>=TOTAL)el.classList.add('ready');
+}
+
+// INIT
+function init(){
+  state=0;activeCount=0;coreIdx=-1;progress=0;
+  clearInterval(costTimer);clearInterval(progressTimer);clearInterval(celebTimer);
+  eDotTimers.forEach(t=>clearInterval(t));eDotTimers=[];
+
+  document.querySelectorAll('.device,.floater,.zap,.confetti,.hint-arrow,.activate-ripple,.shockwave,.line-spark,.energy-dot,.device-money').forEach(e=>e.remove());
+  document.getElementById('lines-svg').innerHTML='';
+  document.getElementById('win-overlay').classList.remove('show');
+  document.getElementById('progress-bar-fill').style.width='0%';
+  document.getElementById('progress-pct').textContent='0%';
+  document.getElementById('progress-bar-wrap').classList.remove('show');
+  document.getElementById('device-counter').className='';
+  document.getElementById('device-counter').textContent='';
+
+  const cloud=document.getElementById('cloud');
+  cloud.classList.remove('disconnected','shake');cloud.style.pointerEvents='auto';
+  const res=document.getElementById('research');res.className='entity struggling';
+  const hub=document.getElementById('hub');hub.classList.remove('visible','online');hub.style.pointerEvents='none';
+
+  devices=[];
+  for(let i=0;i<TOTAL;i++){
+    const d=document.createElement('div');d.className='entity device';d.id=`device-${i}`;
+    d.style.left=dPos[i].x+'%';d.style.top=dPos[i].y+'%';d.style.transform='translate(-50%,-50%)';
+    d.innerHTML=`<div class="entity-icon"><span class="emoji">${dTypes[i].e}</span></div><div class="entity-label">${dTypes[i].l}</div>`;
+    d.onclick=()=>handleDeviceClick(i);
+    document.getElementById('game').appendChild(d);devices.push({el:d,active:false});
+  }
+
+  drawLine('cloud-research',gc('cloud'),gc('research'),'#ef4444',4);
+  startEnergyDots('cloud','research','#ef4444');
+  startCostSpawner();
+
+  // Step 1: Short hint
+  setNarrative('👆 <span class="hl-gold">Πάτα το Cloud</span> για να το αποσυνδέσεις!');
+  showHintArrow('cloud',0,-75);
+}
+
+// COST
+function startCostSpawner(){
+  const c=['-$$$','-$$$$','-$$$','-$$$$'],s=['😞','😟','😔','😰'];
+  costTimer=setInterval(()=>{if(state!==0)return;const rc=gc('research');const ox=(Math.random()-.5)*100;
+  if(Math.random()>.35)spawnFloater(rc.x+ox,rc.y-80,c[Math.floor(Math.random()*c.length)],'cost');
+  else spawnFloater(rc.x+ox,rc.y-80,s[Math.floor(Math.random()*s.length)],'sad');},700);
+}
+
+// AUTO DISCONNECT
+function autoDisconnectCloud(){
+  if(state!==0)return;
+  const cc=gc('cloud'),rc=gc('research');const mx=(cc.x+rc.x)/2,my=(cc.y+rc.y)/2;
+  for(let i=0;i<3;i++){setTimeout(()=>{
+    const z=document.createElement('div');z.className='zap';z.innerHTML='<span class="zap-emoji">⚡</span>';
+    z.style.left=(mx+(Math.random()-.5)*70-25)+'px';z.style.top=(my+(Math.random()-.5)*50-25)+'px';
+    document.getElementById('game').appendChild(z);setTimeout(()=>z.remove(),500);
+  },i*50);}
+  spawnSparks(mx,my,'#ef4444',12);showShockwave(mx,my,'#ef4444');
+  removeLine('cloud-research');eDotTimers.forEach(t=>clearInterval(t));eDotTimers=[];
+  document.querySelectorAll('.energy-dot').forEach(e=>e.remove());
+  const cloud=document.getElementById('cloud');cloud.classList.add('shake');
+  setTimeout(()=>{cloud.classList.remove('shake');cloud.classList.add('disconnected');},400);
+  clearInterval(costTimer);clearHints();
+  state=1;devices.forEach(d=>d.el.style.pointerEvents='auto');updateCounter();
+  setNarrative('👆 <span class="hl-green">Ένωσε τις συσκευές!</span>');
+}
+
+// CLOUD CLICK
+document.getElementById('cloud').onclick=function(){
+  if(state!==0)return;
+  autoDisconnectCloud();
+};
+
+// DEVICE CLICK
+function handleDeviceClick(idx){
+  // Auto-disconnect cloud if still active
+  if(state===0) autoDisconnectCloud();
+  if(state!==1)return;if(devices[idx].active)return;
+  devices[idx].active=true;activeCount++;
+  const dev=devices[idx].el;dev.classList.add('active');
+  const c=gc(`device-${idx}`);
+  const rp=document.createElement('div');rp.className='activate-ripple';
+  rp.style.left=c.x+'px';rp.style.top=c.y+'px';rp.style.border='2px solid #22c55e';
+  document.getElementById('game').appendChild(rp);setTimeout(()=>rp.remove(),700);
+  spawnSparks(c.x,c.y,'#22c55e',6);
+  const h=['😄','😊','😃','🎉'];
+  spawnFloater(c.x-15,c.y-50,h[Math.floor(Math.random()*h.length)],'happy');
+  connectToNearest(idx);updateCounter();clearHints();
+  if(activeCount>=TOTAL)triggerAllConnected();
+}
+
+function connectToNearest(idx){
+  const from=gc(`device-${idx}`);let nr=-1,nd=Infinity;
+  for(let i=0;i<devices.length;i++){if(i===idx||!devices[i].active)continue;
+  const to=gc(`device-${i}`);const d=Math.hypot(to.x-from.x,to.y-from.y);if(d<nd){nd=d;nr=i;}}
+  if(nr>=0)drawLine(`dev-${idx}-${nr}`,from,gc(`device-${nr}`),'#22c55e',2.5);
+}
+
+// ALL CONNECTED
+function triggerAllConnected(){
+  state=2;
+  const cx=innerWidth*.5,cy=innerHeight*.5;let minD=Infinity;
+  devices.forEach((d,i)=>{if(!d.active)return;const c=gc(`device-${i}`);const dist=Math.hypot(c.x-cx,c.y-cy);if(dist<minD){minD=dist;coreIdx=i;}});
+  if(coreIdx>=0)devices[coreIdx].el.classList.add('core');
+  showShockwave(cx,cy,'#22c55e');
+
+  setNarrative('💪 <span class="hl-green">ΔΙΚΤΥΟ ΕΤΟΙΜΟ!</span>');
+
+  setTimeout(()=>{
+    state=3;
+    const hub=document.getElementById('hub');hub.classList.add('visible');hub.style.pointerEvents='auto';
+    setNarrative('👆 <span class="hl-green">Πάτα το EnergUnity!</span>');
+    showHintArrow('hub',0,-70);
+  },1200);
+}
+
+// HUB CLICK
+document.getElementById('hub').onclick=function(){
+  if(state!==3)return;state=4;clearHints();
+  const hubC=gc('hub'),resC=gc('research');
+  document.getElementById('hub').classList.add('online');
+
+  // Lines: devices → hub
+  if(coreIdx>=0){drawLine('core-hub',gc(`device-${coreIdx}`),hubC,'#4ade80',4);startEnergyDots(`device-${coreIdx}`,'hub','#4ade80');}
+  let ct=0;devices.forEach((d,i)=>{if(!d.active||i===coreIdx||ct>=4)return;drawLine(`dh-${i}`,gc(`device-${i}`),hubC,'#22c55e',2);ct++;});
+  spawnSparks(hubC.x,hubC.y,'#4ade80',14);showShockwave(hubC.x,hubC.y,'#22c55e');
+
+  // Hub → Research auto
+  setTimeout(()=>{
+    drawLine('hub-res',hubC,resC,'#4ade80',5);startEnergyDots('hub','research','#4ade80');
+    spawnSparks((hubC.x+resC.x)/2,(hubC.y+resC.y)/2,'#4ade80',16);showShockwave(resC.x,resC.y,'#4ade80');
+    const res=document.getElementById('research');res.classList.remove('struggling');res.classList.add('powered');
+
+    setNarrative('🌍 <span class="hl-green">ΕΡΕΥΝΑ ΣΕ ΕΞΕΛΙΞΗ!</span>');
+
+    document.getElementById('progress-bar-wrap').classList.add('show');
+    startProgress();startCelebration();
+  },600);
+};
+
+// PROGRESS
+function startProgress(){
+  // Create money labels on each active device
+  const moneyEls = [];
+  devices.forEach((d,i)=>{
+    if(!d.active) return;
+    const el = document.createElement('div');
+    el.className = 'device-money';
+    document.getElementById('game').appendChild(el);
+    moneyEls.push({el, idx: i});
+    setTimeout(()=>el.classList.add('show'), 300);
+  });
+
+  progressTimer=setInterval(()=>{
+    progress+=0.5;if(progress>=100){progress=100;clearInterval(progressTimer);setTimeout(triggerWin,400);}
+    document.getElementById('progress-bar-fill').style.width=progress+'%';
+    document.getElementById('progress-pct').textContent=Math.floor(progress)+'%';
+
+    // Grow $$$ on devices: $ → $$ → $$$ → $$$$ → $$$$$
+    const dollarCount = Math.min(5, Math.max(1, Math.ceil(progress / 20)));
+    const dollars = '$'.repeat(dollarCount);
+    const size = 20 + dollarCount * 6; // 26px → 50px
+
+    moneyEls.forEach(m=>{
+      const c = gc(`device-${m.idx}`);
+      m.el.textContent = dollars;
+      m.el.style.fontSize = size + 'px';
+      m.el.style.left = (c.x - m.el.offsetWidth/2) + 'px';
+      m.el.style.top = (c.y - 60) + 'px';
+    });
+  },40);
+}
+function startCelebration(){
+  const sci=['🧬','🔬','⚛️','🧪','🚀','🔭','💡','🌍'];
+  let tick=0;
+  celebTimer=setInterval(()=>{
+    if(state===5||tick>60){clearInterval(celebTimer);return;}
+    tick++;
+    const rc=gc('research');
+    spawnFloater(rc.x+(Math.random()-.5)*130,rc.y-100,sci[Math.floor(Math.random()*sci.length)],'science');
+  },250);
+}
+
+// WIN
+function triggerWin(){
+  state=5;eDotTimers.forEach(t=>clearInterval(t));eDotTimers=[];hideNarrative();
+  document.getElementById('win-overlay').classList.add('show');
+  const colors=['#22c55e','#4ade80','#fbbf24','#60a5fa','#a78bfa','#f472b6'];
+  for(let i=0;i<90;i++){const c=document.createElement('div');c.className='confetti';
+  c.style.left=Math.random()*100+'vw';c.style.top='-10px';
+  c.style.width=(5+Math.random()*8)+'px';c.style.height=(10+Math.random()*16)+'px';
+  c.style.background=colors[Math.floor(Math.random()*colors.length)];
+  c.style.animationDuration=(2+Math.random()*3)+'s';c.style.animationDelay=Math.random()*2+'s';
+  document.getElementById('game').appendChild(c);setTimeout(()=>c.remove(),6000);}
+}
+
+document.getElementById('play-again').onclick=()=>init();
+addEventListener('resize',()=>{const c=document.getElementById('bg-canvas');c.width=innerWidth;c.height=innerHeight;});
+addEventListener('load',()=>{initBg();init();});
+</script>
+</body>
+</html>
